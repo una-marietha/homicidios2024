@@ -1,0 +1,201 @@
+## DICIDSO - Módulo 4: Visualización de datos ## 
+## Script elaborado por Marietha Pérez Arellano ##
+
+## Sesión 6 ##----
+# Representación visual de datos espaciales
+# Biblioteca maps como fuente de datos geoespaciales.
+# Estructura de un shape file y cómo leerlo en R.
+# Visualización de mapas y datos geoespaciales con la biblioteca sf y geom_sf().
+
+
+# Preparar el ambiente----
+
+library(pacman)
+p_load(janitor, tidyverse, vdemdata, cowplot, RColorBrewer, viridis, scales, wesanderson, maps, sf) # Tenemos paquetes nuevos :)
+
+## Marco Geoestadístico para segundo ejercicio:
+# Ve a https://www.inegi.org.mx/temas/mg/#descargas y descarga el Marco Georeferencial 2024
+
+# Descomprímelo y luego descomprime solo el que dice "mg_2024_integrado.zip" (es el que está hasta abajo) y guarda esos datos en tu carpeta de confianza.
+
+# Para leer los datos, usamos el paquete sf.
+
+# Estados
+estados <- st_read("01_datos/00ent.shp")
+
+# Municipios
+municipios <- st_read("01_datos/00mun.shp")
+
+
+## Ahora, por fi, descarga la base de datos de la ENVIPE 2025 (https://www.inegi.org.mx/programas/envipe/2025/#microdatos), descomprime y guárdala en tu carpeta de confianza. Solo vamos a abrir los módulos de victimización (TMod_Vic) y de variables demográficas (TSDem)
+
+# NOTA: Mi ruta dice "01_datos/" porque trabajo en un proyecto y así guardo mis archivos. Tal vez la tuya se llama diferente. Utiliza tu ruta para abrir bien el csv.
+
+victimizacion <- read_csv("01_datos/bd_envipe_2025_csv/TMod_Vic.csv")
+
+demograficas <- read_csv("01_datos/bd_envipe_2025_csv/TSDem.csv")
+
+# Primero juntamos victimización y demográficas para tener la clave de entidad y clave de municipio. Eso después va a ser la llave para las coordenadas.
+
+base_victimizacion <- victimizacion %>%
+  left_join(demograficas %>% select(UPM, VIV_SEL, N_REN, HOGAR, CVE_ENT, CVE_MUN), 
+            by = c("UPM", "VIV_SEL", "HOGAR", "R_SEL" = "N_REN")) 
+
+# Esto es usando las llaves que nos da la estructura de bases de datos (https://www.inegi.org.mx/contenidos/programas/envipe/2025/doc/fd_envipe2025.pdf) 
+
+# Y la juntamos con los datos georeferenciados.
+# Para mapear entidades
+
+mapa_entidad <- base_victimizacion %>%
+  left_join(estados, by = "CVE_ENT")
+
+# Para mapear municipios
+
+mapa_mpios <- base_victimizacion %>%
+  left_join(municipios, by = c("CVE_ENT", "CVE_MUN"))
+
+# Ya tenemos bases listas para trabajar
+
+## Maps()----
+# maps() es como un paquete básico y para colorear mapas no es óptimo. Utiliza lenguaje de r base, y no se comunica bien con ggplot. Pero lo que sí tiene son polígonos del mundo mundial que, con una transformación chiquita, permite la comunicación.
+
+# Preparamos los datos de vdem para ver cómo se conectan vdem <- vdem # Si descargaste la base con RData y usaste load(), nombra tu objeto para poder llamarlo después
+
+# Seguimos con vdem porque si algo somos aquí es consistentes
+
+subset_vdem <- vdem %>% 
+  filter(country_name %in% c("Costa Rica", "El Salvador", "Guatemala", "Honduras", "Mexico", "Nicaragua", "Panama", "Argentina", "Bolivia", "Brazil", "Chile", "Colombia", "Ecuador", "Paraguay", "Peru", "Uruguay", "Venezuela"),
+         year > 2010) 
+
+# Seleccionamos nuestras variables. 
+
+sesion6 <- as_tibble(subset_vdem) %>% 
+  select("pais" = "country_name", # Ojito que no renombré mi variable identificadora
+         "año" = "year",  
+         "democracia_electoral" = "v2x_polyarchy", 
+         "participacion" = "v2eltrnout", 
+         "movilizacion_prodemocracia" = "v2cademmob",
+         "respeto_en_retorica_partidista" = "v2smpolhate", 
+         "violencia_politica_rev" = "v2caviol",
+         "integridad_fisica" = "v2x_clphy", 
+         "cohesion_social" = "v2smpolsoc")
+
+sesion6 <- sesion6 %>% 
+  group_by(pais) %>% 
+  mutate(mean_demo = mean(democracia_electoral)) %>%  # Y que de una creé una variable con el índice promedio de democracia electoral en la región
+  ungroup()
+
+# Y vamo
+# Primero extraemos los datos del mapa mundial de maps()
+
+world_map <- map("world", # Todos los polígonos disponibles
+                 plot = FALSE, # Solo extraer datos, pero no dibujar el mapa
+                 fill = TRUE) # Permite colorear los polígonos. Si ponemos false, daría solo el contorno pero no para colorear
+
+# Lo convertimos a objeto sf porque los objetos sf son con los que trabaja ggplot y la geometría sf (simple features)
+world_sf <- st_as_sf(world_map) 
+
+# Unimos geometría (world_sf) con datos de V-Dem
+# Le decimos: 
+
+world_joined <- world_sf %>% #  Haz un objeto nuevo tomando los datos de wordl_sf
+  left_join(sesion6, by = c("ID" = "pais")) # Y pegándolos a la derecha de sesion6 usando como llaves ID y pais.
+
+# Con la base lista: Nuestro primer mapita. 
+
+# Es la misma lógica que habíamos visto antes porque es nuestra misma librería amiga ggplot
+
+world_joined %>% # datos
+ggplot() +
+  geom_sf(aes(fill = mean_demo), color = "white", size = 0.2) + # Llenamos la geometría con los datos de índice de democracia electoral, con un contorno blanco
+  scale_fill_viridis_c(option = "plasma", direction = 1, na.value = "grey90") + # Uso viridis para colorear y le indico que los NA los coloree con gris
+  theme_minimal() +
+  labs(title = "Índice de democracia electoral (V-Dem)",
+       subtitle = "Promedio por país (2011-2024)",
+       fill = "Valor") # Dejamos bonito
+
+# Oye, pero, ¿y si solo me quiero quedar con los países que estábamos viendo?
+# La más fácil es filtrar los valores NA si sabemos que para nuestra región todos los países tienen observaciones. No sería tan buena práctica si uno de los países tuviera NA en democracia electoral porque lo sacaríamos del mapa literalmente.
+
+world_joined %>% # datos
+  filter(!is.na(mean_demo)) %>%  
+  ggplot() +
+  geom_sf(aes(fill = mean_demo), color = "white", size = 0.2) + 
+  scale_fill_viridis_c(option = "plasma", direction = -1) + # Le pido que el color más saturado sea para valores más altos (direction)
+  theme_minimal() +
+  labs(title = "Índice de democracia electoral (V-Dem)",
+       subtitle = "Promedio por país (2011-2024)",
+       fill = "Valor") +
+  theme(axis.text = element_blank())
+
+# Otra sería filtrar los datos de maps y quedarnos solo con los países que nos interesa mapear:
+
+mapa_al <- world_joined %>% 
+  filter(ID %in% c("Costa Rica", "El Salvador", "Guatemala", "Honduras", "Mexico", "Nicaragua", "Panama", "Argentina", "Bolivia", "Brazil", "Chile", "Colombia", "Ecuador", "Paraguay", "Peru", "Uruguay", "Venezuela")) # Fíjate que mi variable se llama ID por cómo hice el left_join
+
+# Y repetimos el primer ejemplo
+mapa_al %>% # datos
+  ggplot() +
+  geom_sf(aes(fill = mean_demo), color = "white", size = 0.2) + 
+  scale_fill_viridis_c(option = "magma", direction = -1, na.value = "grey90") + # Le cambié la paleta de viridis y mira que aunque puse na = grey, ya no tenemos nas que colorear
+  theme_minimal() +
+  labs(title = "Índice de democracia electoral (V-Dem)",
+       subtitle = "Promedio por país (2011-2024)",
+       fill = "Valor") +
+  theme(axis.text = element_blank())
+
+## Vamos a profundizar en el paquete sf() que trabaja con shape files más sofisticados----
+
+# Hicimos toda la descarga de shape files de México y los datos de la ENVIPE. Vamos a trabajar con ellos para mapear el número de delitos por entidad y para ver la distribución de las horas en las que ocurrieron.
+
+# En nuestra base, cada fila es un delito. O sea que pueden repetirse las personas. Nomás para que tengamos en mente que estamos mapeando delitos 
+
+
+# Crear un resumen por entidad, horario y sexo
+delitos_ent <- mapa_entidad %>% 
+  st_drop_geometry() %>%         # para que el conteo no duplique geometrías
+  group_by(CVE_ENT, horario = BP1_4, sexo = SEXO) %>% 
+  summarise(n_delitos = sum(as.numeric(FAC_DEL), na.rm = TRUE),
+            .groups = "drop")
+
+# Volvemos a unir el resumen con los polígonos de estados
+mapa_delitos <- estados %>% 
+  left_join(delitos_ent, by = "CVE_ENT")
+
+delitos_sexo <- mapa_entidad %>% 
+  st_drop_geometry() %>% 
+  group_by(CVE_ENT, sexo = SEXO) %>% 
+  summarise(n_delitos = sum(as.numeric(FAC_DEL), na.rm = TRUE),
+            .groups = "drop")
+
+centroides <- estados %>% 
+  st_centroid() %>% 
+  select(CVE_ENT, geometry)
+
+delitos_puntos <- centroides %>% 
+  left_join(delitos_sexo, by = "CVE_ENT")
+
+ggplot(mapa_delitos) +
+  geom_sf(aes(fill = n_delitos), color = "white") +
+  scale_fill_viridis_c(option = "plasma") +
+  theme_minimal() +
+  labs(title = "Delitos por entidad",
+       fill = "Número de delitos")
+
+ggplot() +
+  geom_sf(data = estados, fill = "gray90", color = "white") +
+  geom_sf(data = delitos_puntos, 
+          aes(size = n_delitos, color = sexo), alpha = 0.7) +
+  scale_size(range = c(2, 10)) +
+  theme_minimal() +
+  labs(title = "Número de delitos por entidad y sexo",
+       size = "Delitos",
+       color = "Sexo")
+
+
+
+
+
+
+
+

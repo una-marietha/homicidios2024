@@ -1,0 +1,137 @@
+---
+title: "Análisis breve sobre presuntos homicidios en México durante 2024"
+author: "Marietha Pérez-Arellano"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = F)
+
+library(pacman)
+p_load(tidyverse,readr, sf)
+
+hom <- read_csv("01_datos/defunciones_procesadas.csv")
+para_tasas <- st_read("01_datos/tasas_con_shp.gpkg")
+
+```
+
+En noviembre de este año, el INEGI dio a conocer los datos sobre defunciones ocurridas en el país durante 2024. Aunque los datos contienen información sobre diversos tipos de defunción, quisimos enfocarnos en un tipo particular: los presuntos homicidios. Es decir, muertes que, según quien certificó el fallecimiento (el médico o la autoridad judicial), presentan una sospecha inicial de haber sido causadas por agresiones, maltrato o negligencia.
+
+Durante 2024, se registraron 33,550 presuntos homicidios en el país. De estas muertes, el 87% correspondió a hombres, el 11% a mujeres y, en el 1% de los casos, no se especificó el sexo. La mayoría de las víctimas (87%) eran personas jóvenes o adultas, entre 20 y 59 años.
+
+Pero estos números no se distribuyen de manera uniforme en todo el país. Cada entidad federativa experimenta diferentes niveles de violencia, así como una variación importante de presuntos homicidios. Por ello, antes de analizar de manera más profunda las características de los presuntos homicidios, nos pareció importante ver cómo se distribuyeron estos eventos a nivel estatal durante 2024. 
+
+Para entender mejor la magnitud del problema, es importante mirar la tasa de homicidios por cada 100 mil habitantes en cada estado. No es lo mismo que haya mil casos en una entidad con mil habitantes, pues el 100% de la población sería afectada; que mil casos en una entidad con 100 mil habitantes, en donde representarían solo el 1% de la población. 
+
+El mapa a continuación muestra esta tasa por estado. Los colores claros indican menos casos y los colores más intensos reflejan tasas más altas. Colima, Morelos, Guanajuato, Baja California, Chihuahua y Sonora lideran con más de 60 presuntos homicidios por cada 100 mil habitantes. En contraste, Yucatán, Coahuila, Durango, Querétaro y Aguascalientes tienen menos de 10 por cada 100 mil habitantes.
+
+La violencia no se reparte igual en todo el país. Saber qué estados están más afectados nos ayuda a ver la situación con claridad y ponerla en contexto.
+
+```{r mapa, echo=FALSE}
+mapa_tasa <- para_tasas %>% 
+ggplot() +
+  geom_sf(aes(fill = tasa_100k), color = "white") +
+  scale_fill_gradient(
+    low = "#F0EEEE",
+    high = "#80146E",
+    breaks = seq(20, 100, by = 20)
+  ) +
+  theme_minimal() +
+  labs(title = "Presuntos homicidios por entidad",
+        subtitle = "Tasa por cada 100 000 habitantes",
+        fill = "Homicidios") +
+  theme(
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    axis.title = element_blank(),
+    panel.grid = element_blank(),
+    legend.key.height = unit(0.5, "cm"), 
+    legend.key.width  = unit(0.5, "cm"),
+    title = element_text(size = 10),
+    legend.text = element_text(size = 10),
+    legend.title = element_text(size = 10,margin = margin(b = 2))
+  )
+
+plot(mapa_tasa)
+```
+
+Lo mismo ocurre si desagregamos los casos por el parentesco que tenían con la persona presuntamente agresora. Aunque en el 98% de los casos el parentesco del agresor no está especificado, vale la pena analizar las diferencias entre géneros. Esto muestra que la dinámica de la violencia no solo varía según el territorio, sino también según factores relacionados con género y tipo de relación entre agresor y víctima.
+
+Por ejemplo, en la gráfica a continuación, que excluye los casos en que el parentesco no pudo ser especificado, se observa que cuando la presunta víctima es hombre, su agresor no tiene parentesco en casi el 80% de los casos. En cambio, cuando la víctima es mujer, el agresor es alguien conocido (familiar, pareja, vecino o amigo) en el 64% de los casos. Esta diferencia no es menor y sugiere la existencia de dos tipos de violencia segmentada por género: la violencia criminal y la violencia por razones de género.
+
+```{r por tipo, echo=FALSE}
+
+por_tipo <- hom %>% 
+  filter(tipo_agresor != "No especificado",
+         Sexo != "No Especificado") %>% 
+  group_by(Sexo, tipo_agresor) %>%
+  summarise(total = n(), .groups = "drop") %>%
+  group_by(Sexo) %>%
+  mutate(prop = total*100 / sum(total)) %>%  # prop solo considerando los filtrados
+  ungroup() %>% 
+  ggplot(aes(x = Sexo, y = total, fill = tipo_agresor)) +
+  geom_col(position = "fill") +
+  geom_text(aes(label = paste0(round(prop,1), "%")),
+            stat = "identity",
+            position = position_fill(vjust = 0.5),
+            size = 5) +
+  scale_fill_manual(values = c("Pareja" = "#a86487",
+                               "Familiar" = "#cc8084",
+                               "Conocido" = "#6eacb7",
+                               "Sin parentesco" = "#bbb1bd")) +
+  labs(
+    title = "Distribución del tipo de agresor por sexo de la presunta víctima",
+    x = "Sexo",
+    y = "Porcentaje",
+    fill = "Tipo de agresor") +
+  theme_minimal() +
+  theme(axis.text.y = element_blank(),
+        axis.text.x = element_text(size = 10),
+        axis.title = element_text(size = 10),
+        title = element_text(size = 10),
+        legend.text = element_text(size = 10))
+
+plot(por_tipo)
+```
+
+Además, al analizar las presuntas agresiones por edad, vemos que las dinámicas cambian después de la adolescencia. Para las mujeres jóvenes (de 20 a 35 años), la pareja es la principal agresora, mientras que para los hombres de la misma edad, las personas sin parentesco predominan como agresores (84% de los casos). En la edad adulta, esta tendencia se mantiene: los hombres son principalmente agredidos por personas sin parentesco, mientras que en las mujeres adultas, la pareja ya no es la principal agresora, solo por detrás de personas sin parentesco.
+
+El caso de los adultos mayores también es llamativo. Solo el 11% de los agresores de mujeres mayores no tenía parentesco con la víctima, mientras que para los hombres esta proporción es mucho mayor (65%).
+
+Estos hallazgos muestran que la vulnerabilidad en el hogar y en relaciones cercanas es un factor importante en la violencia que enfrentan las mujeres en México. Lo que resalta la necesidad de repensar políticas y mensajes sobre violencia, reconociendo que sus patrones varían según género y edad.
+
+```{r edad_sexo, echo=FALSE}
+
+edad_sexo <- hom %>%
+  filter(tipo_agresor != "No especificado",
+         grupos_edad != "No especificada",
+         Sexo != "No especificado") %>%
+  mutate(grupos_edad = factor(grupos_edad,
+                              levels = c("Infancias", "Adolescentes", "Jóvenes", "Adultos", "Adultos Mayores"))) %>%
+  group_by(Sexo, grupos_edad, tipo_agresor) %>%
+  summarise(total = n(), .groups = "drop") %>%
+  group_by(Sexo, grupos_edad) %>%
+  mutate(prop = total*100 / sum(total)) %>%
+  ungroup() %>%
+  ggplot(aes(x = prop, y = grupos_edad, fill = tipo_agresor)) +
+  geom_col(position = "stack") +
+  geom_text(aes(label = paste0(round(prop,1), "%")),
+            position = position_stack(vjust = 0.5), size = 3) +
+  facet_wrap(~ Sexo) +
+  scale_fill_manual(values = c("Pareja" = "#a86487",
+                               "Familiar" = "#cc8084",
+                               "Conocido" = "#6eacb7",
+                               "Sin parentesco" = "#bbb1bd")) +
+  labs(title = "Distribución del tipo de agresor por grupo de edad y sexo",
+       x = "Porcentaje", y = "Grupo de edad", fill = "Tipo de agresor") +
+  theme_minimal() +
+  theme(axis.text = element_text(size = 10),
+        axis.title = element_text(size = 10),
+        title = element_text(size = 10, face = "bold"),
+        strip.text = element_text(size = 10, face = "bold"),
+        legend.position = "bottom",
+        legend.text = element_text(size = 10))
+
+plot(edad_sexo)
+```

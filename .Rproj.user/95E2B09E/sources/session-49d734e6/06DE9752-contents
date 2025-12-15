@@ -1,0 +1,580 @@
+## DICIDSO - Módulo 4: Visualización de datos ## 
+## Script elaborado por Marietha Pérez Arellano ##
+
+## Sesión 5 ##----
+# Uso de colores en visualizaciones
+# RColorBrewer y viridis para crear paletas de color
+
+
+# Preparar el ambiente----
+
+library(pacman)
+p_load(janitor, tidyverse, vdemdata, cowplot, RColorBrewer, viridis, scales, wesanderson)
+
+vdem <- vdem # Si descargaste la base con RData y usaste load(), nombra tu objeto para poder llamarlo después
+
+# Nos quedamos con AL
+
+subset_vdem <- vdem %>% 
+  filter(country_name %in% c("Costa Rica", "El Salvador", "Guatemala", "Honduras", "Mexico", "Nicaragua", "Panama", "Argentina", "Bolivia", "Brazil", "Chile", "Colombia", "Ecuador", "Paraguay", "Peru", "Uruguay", "Venezuela"),
+         year > 2010) 
+
+# Seleccionamos nuestras variables. Hoy vamos a ponernos más en modo qué onda con la democracia
+sesion5 <- as_tibble(subset_vdem) %>% 
+  select("pais" = "country_name", 
+         "año" = "year",  
+         "democracia_electoral" = "v2x_polyarchy", 
+         "participacion" = "v2eltrnout", 
+         "movilizacion_prodemocracia" = "v2cademmob",
+         "respeto_en_retorica_partidista" = "v2smpolhate", 
+         "violencia_politica_rev" = "v2caviol",
+         "integridad_fisica" = "v2x_clphy", 
+         "cohesion_social" = "v2smpolsoc") %>% 
+  mutate(pais = recode(pais, "Brazil" = "Brasil"))
+
+
+## Valores discretos ----
+
+# Lo que vimos el jueves nos trajo hasta aquí. A poder usar las funciones de escalas para ajustar nuestras escalas de color de manera que podamos comunicar con base en el tipo de datos que tenemos y en lo que queremos destacar. 
+
+# Vamos a explorar con nuestros datos.
+
+# Se me ocurre seguir pensando en la participación electoral. Aunque, como ya vieron, vamos a explorar otras variables para no aburrirles con mi participación electoral. Pero solo por mantener un poco de consistencia, les cuento. 
+
+# Habíamos visto la tendencia como en línea de cada país. Pero qué onda con la participación agregada por país. Eso podriamos verlo en un gráfico de columnas. 
+
+sesion5 %>% 
+  filter(!is.na(participacion)) %>% 
+  group_by(pais) %>% 
+  summarise(part_media = mean(participacion)) %>% 
+  ggplot(aes(x = pais, 
+             y = part_media)) + 
+  geom_col() +
+  labs(x = "País",
+       y = "Participación promedio",
+       title = "Participación promedio por país") +
+  theme_minimal()
+
+# Y ps más o menos saldría algo... pero nos cuesta leve trabajo entenderle.
+
+# Usar un canal de color para identificar los países, por ejemplo, puede hacerse pero no es que sea la forma más eficaz de comunicar. 
+
+# Para muestra, un chunk:
+
+sesion5 %>% 
+  filter(!is.na(participacion)) %>% 
+  group_by(pais) %>% 
+  summarise(part_media = mean(participacion)) %>% 
+  ggplot(aes(x = pais, 
+             y = part_media,
+             fill = pais)) + 
+  geom_col() +
+  labs(y = "Participación promedio",
+       title = "Participación promedio por país") +
+  theme_minimal() +
+  theme(axis.text.x = element_blank())
+
+# Nomás diosita sabe cuál país es qué cosa, y ahí estamos dejándole a nuestra audiencia que llene como pueda los huecos. Cada quien va a ver lo que quiere. Tal vez alguien se centre en su país y diga ah pues ok, o tal vez alguien sí logre distinguir que Colombia es el país con menor participación promedio. Pero está re difícil ver algún patrón o alguna información muy al frente.
+
+# La verdad es que yo lo que quería saber es qué países en AL están por encima o por debajo de la media regional de participación electoral. Entonces a partir de lo que *yo sé* que quiero comunicar empiezo a tomar decisiones.
+
+# Podríamos empezar haciendo la comparación más limpia acomodándolos:
+
+sesion5 %>% 
+  filter(!is.na(participacion)) %>% 
+  group_by(pais) %>% 
+  summarise(part_media = mean(participacion)) %>% 
+  ggplot(aes(x = reorder(pais, -part_media), # Ordeno los paises de mayor a menor participación promedio
+             y = part_media)) + 
+  geom_col() +
+    labs(y = "Participación promedio",
+         title = "Participación promedio por país",
+         x = "País") +
+    theme_minimal()
+
+## Pero igual acá todavía no sé cómo comparar. Cuánto es mucho y cuánto es poco. Cuál es el parámetro. 
+
+# Un canal de color sí que puede ayudarnos acá:
+# Primero normal
+
+sesion5 %>% 
+  filter(!is.na(participacion)) %>% 
+  group_by(pais) %>% 
+  summarise(part_media = mean(participacion)) %>% 
+  mutate(
+    grupo = ifelse(part_media >= mean(part_media),
+                   "Encima del promedio regional",
+                   "Debajo del promedio regional"), # Agrupo para poder colorear después
+    media_regional = mean(part_media) # Mantengo la media regional como variable
+  ) %>% 
+  ungroup() %>% 
+  ggplot(aes(x = reorder(pais, -part_media), # Ordeno los paises de mayor a menor participación promedio
+             y = part_media,
+             fill = grupo)) + # Indico que quiero colorear las barras con la variable creada
+  geom_col() +
+  scale_x_discrete(name = "País") +
+  scale_y_continuous(breaks = seq(0,100,5),
+                     name = "Participación promedio (%)") +
+  labs(title = "Participación electoral en AL",
+       subtitle = "(2011-2024)") +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom")
+
+# Ya que sé cómo quiero aprovechar el recurso de color, abro la ventana para jugar con los tonos.
+
+# Primero ColorBrewer:
+# Las paletas disponibles son:
+display.brewer.all()
+
+# Va:
+sesion5 %>% 
+  filter(!is.na(participacion)) %>% 
+  group_by(pais) %>% 
+  summarise(part_media = mean(participacion)) %>% 
+  mutate(
+    grupo = ifelse(part_media >= mean(part_media),
+                   "Encima del promedio regional",
+                   "Debajo del promedio regional"), # Agrupo para poder colorear después
+    media_regional = mean(part_media) # Mantengo la media regional como variable
+  ) %>% 
+  ungroup() %>% 
+  ggplot(aes(x = reorder(pais, -part_media), # Ordeno los paises de mayor a menor participación promedio
+             y = part_media,
+             fill = grupo)) + # Indico que quiero colorear las barras con la variable creada
+  geom_col() +
+  scale_x_discrete(name = "País") +
+  scale_y_continuous(breaks = seq(0,100,5),
+                     name = "Participación promedio (%)") +
+  scale_fill_brewer(palette = "Accent", # Abro la puerta para usar la paleta de ColorBrewer. Tomo una paleta de valores categóricos.
+                    name = "Comparación") +
+  labs(title = "Participación electoral en AL",
+       subtitle = "(2011-2024)") +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom")
+
+# Y en modo bonus picadas, podemos agregar un elemento que informe sobre ese parámetro que estamos siguiendo:
+  
+sesion5 %>% 
+  filter(!is.na(participacion)) %>% 
+  group_by(pais) %>% 
+  summarise(part_media = mean(participacion)) %>% 
+  mutate(
+    grupo = ifelse(part_media >= mean(part_media),
+                   "Encima del promedio regional",
+                   "Debajo del promedio regional"), 
+    media_regional = mean(part_media) 
+  ) %>% 
+  ungroup() %>% 
+  ggplot(aes(x = reorder(pais, -part_media), 
+             y = part_media,
+             fill = grupo)) + 
+  geom_col() +
+  geom_hline(aes(yintercept = media_regional), linetype = "dashed", color = "black") + # Bonus: Agregué una capa con una línea horizontal que toma el valor del promedio regional
+  scale_x_discrete(name = "País") +
+  scale_y_continuous(breaks = seq(0,100,5),
+                     name = "Participación promedio (%)") +
+  scale_fill_brewer(palette = "Accent", 
+                    name = "Comparación") + 
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(angle = 45, hjust = 1)) # Bonus: Cambiamos el ángulo de las etiquetas en el eje x para que no se nos amontonen
+
+
+# También a viridis le podemos decir que nos corte en categóricas
+
+sesion5 %>% 
+  filter(!is.na(participacion)) %>% 
+  group_by(pais) %>% 
+  summarise(part_media = mean(participacion)) %>% 
+  mutate(
+    grupo = ifelse(part_media >= mean(part_media),
+                   "Encima del promedio regional",
+                   "Debajo del promedio regional"), 
+    media_regional = mean(part_media) 
+  ) %>% 
+  ungroup() %>% 
+  ggplot(aes(x = reorder(pais, -part_media), 
+             y = part_media,
+             fill = grupo)) + 
+  geom_col() +
+  geom_hline(aes(yintercept = media_regional), linetype = "dashed", color = "black") + 
+  scale_x_discrete(name = "País") +
+  scale_y_continuous(breaks = seq(0,100,5),
+                     name = "Participación promedio (%)") +
+  scale_fill_viridis_d(option = "turbo", # Le indico que usaremos la paleta turbo del paquete viridis pero _d (discreta).
+                    name = "Comparación") + 
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(angle = 45, hjust = 1))
+
+# O... capaz que lo que realmente quiero es destacar un país en específico
+# Se me ocurriría algo así:
+
+sesion5 %>%
+  filter(!is.na(participacion)) %>%
+  group_by(pais) %>%
+  summarise(part_media = mean(participacion)) %>%
+  mutate(
+    color_mex = ifelse(pais == "Mexico", "México", "Otros"),
+    media_regional = mean(part_media)
+  ) %>%
+  ungroup() %>%
+  ggplot(aes(x = reorder(pais, -part_media),
+             y = part_media,
+             fill = color_mex)) +
+  geom_col() +
+  geom_hline(aes(yintercept = media_regional), linetype = "dashed", color = "black") +
+  scale_fill_manual(values = c("México" = "#EE4C97", "Otros" = "grey"), name = "") + # Usar fill_manual te permite poner los colores que quieras. Aunque es a patita, a veces es bien útil. Fíjate que es solo armando un vector en el destacas aquello a lo que le asignas un color. Es sensible a los nombres "básicos" y al código hexadecimal de color (RGB). Yo uso esta página: https://r-charts.com/color-palettes/#discrete  
+  scale_x_discrete(name = "País") +
+  scale_y_continuous(breaks = seq(0,100,5),
+                     name = "Participación promedio (%)") +
+  theme_minimal() +
+  theme(
+    legend.position =  "none",
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.title = element_text(family = "Verdana", size = 14), # Acá puedes cambiar la tipografía del título de los ejes
+    axis.text = element_text(family = "Times", size = 12) # O del texto de los breaks. 
+  ) # Recuerda que aquí también podrías hacerlo para el título, subtítulo y texto de las leyendas. Hay varias fuentes precargadas.  
+
+### Otro ejemplo para categoría----
+
+# Vamos a ver tendencias de democracia electoral. Acá es el plot feo que habría que mejorar:
+sesion5 %>%
+  group_by(año, pais) %>% 
+  ggplot(aes(x = año, y = democracia_electoral, color = pais)) +
+  geom_line() 
+
+# Ya sabríamos cómo mejorar los ejes y las escalas, pero tocaría arreglar ese problema de que los colores por país no se distinguen tan bien. Las paletas discretas en ColorBrewer aguantan un número máximo de categorías (~8), o sea que no aguantaría nuestros países. Tendríamos que hacer una trampilla para extenderla:
+
+colores_al <- colorRampPalette(brewer.pal(8, "Set1"))(17) # Le decimos que tome los 8 colores que tiene esa paleta y los extienda a 17
+
+sesion5 %>%
+  group_by(año, pais) %>% 
+  ggplot(aes(x = año, y = democracia_electoral, color = pais)) +
+  geom_line() +
+  scale_color_manual(values = colores_al) # Aquí ya toma todos los nuevos valores. 
+
+# O en viridis
+
+sesion5 %>%
+  group_by(año, pais) %>% 
+  ggplot(aes(x = año, y = democracia_electoral, color = pais)) +
+  geom_line() +
+  scale_color_viridis_d(option = "magma") # En realidad tampoco ayuda tanto
+
+# Capaz que por algo las escalas discretas no llegan a tantos valores. De todas formas nuestros cerebros van a estar quemándose para seguir las líneas. Entonces el uso de color no haría más eficiente la comunicación, sino que tocaría ayudarnos de etiquetas como hicimos en la sesión pasada. 
+# Puede que nos sirva volver a detenernos y pensar en qué es lo que queremos comunicar. 
+
+# Si es solo los países pues todo bien con modificar por una paleta de nuestra preferencia y hacer la capa con etiquetas para identificar la línea por país. 
+
+# Podríamos hacer el top 3 de más democráticos y menos democráticos. Una disculpita si se pone más densito el chunk
+
+# Primero usando dplyr:
+sesion5 %>%
+  group_by(pais) %>% 
+  mutate(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% # Tomo la media por país 
+  ungroup() %>%
+  mutate(grupo = case_when( # Y hago una variable en la que agrupe a
+    rank(-indice_promedio) <= 3 ~ "Top 3", # Los tres de mayor mdia
+    rank(indice_promedio) <= 3  ~ "Bottom 3", # Los tres de menor media
+    TRUE                        ~ "Resto" # Y el resto
+  )) %>%
+  # Y luego usando ggplot (con una vueltita de tuerca)
+  ggplot(aes(x = año, y = democracia_electoral, color = pais)) + # Normal acá
+  geom_line() +
+  
+  # OJITO AQUÍ:
+  scale_color_manual( # Le decimos que vamos a hacer una asignación manual de color
+    values = setNames( # Le vamos a dar vectores de colores y vectores de valores:
+      c( # Le decimos a ggplot: Mira ggplot, voy a usar
+        rep("#EE4C97", 3),  # Tres veces este color para los primeros tres valores del vector que pondrè después
+        rep("#FF9900", 3), # Tres veces este otro color para los siguientes tres valores del vector que pondré
+        rep("grey80", length(unique(sesion5$pais)) - 6) # Y este color las veces necesarias para llenar los valores que falten 
+      ), 
+    # Y ahora le damos los tres vectores que van a tomar el color que dijimos 
+      c(
+        sesion5 %>% group_by(pais) %>% 
+          summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% arrange(-indice_promedio) %>% # Ordena de mayor a menor
+          slice_head(n=3) %>% # Y quédate con los primeros tres
+          pull(pais), # Y usa los nombres para crear el vector 
+        sesion5 %>% group_by(pais) %>% 
+          summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% arrange(indice_promedio) %>% # Ahora ordena de menor a mayor
+          slice_head(n=3) %>% # Quédate con los primeros tres
+          pull(pais), # Y usa esos nombres para crear el vector
+        setdiff(unique(sesion5$pais), # De todos los países, saca los que no pertenecen
+                c(
+                  sesion5 %>% group_by(pais) %>% 
+                    summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% 
+                    arrange(-indice_promedio) %>% 
+                    slice_head(n=3) %>% 
+                    pull(pais),# Ni al top 3
+                  sesion5 %>% group_by(pais) %>% 
+                    summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% 
+                    arrange(indice_promedio) %>% 
+                    slice_head(n=3) %>% 
+                    pull(pais) # Ni al otro top, que el bottom 3
+                ))))) + # Aquí acaba el chunk en el que asignamos colores para los top mejores y top peores
+  # Y ya seguimos la vida normal con las escalas que sabemos ajustar
+  scale_x_continuous(breaks = seq(2000, 2025, 2),
+                     name = "Año") +
+  scale_y_continuous(breaks = seq(0,1,0.1),
+                     name = "Ìndice de democracia electoral") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+
+### Ya que sabemos qué países son ese top/bottom 3, podríamos usar scale manual para asignar valores que identifiquen bien a los países
+
+sesion5 %>%
+  ggplot(aes(x = año, y = democracia_electoral, color = pais)) +
+  geom_line(size = 0.7) +
+  scale_y_continuous(breaks = seq(0,1,0.05)) +
+  scale_color_manual( # Le doy los valores así a patita
+    values = c(
+      "Chile"     = "#003C67",
+      "Nicaragua" = "#1F77B4",
+      "Honduras"  = "#008600",
+      "Venezuela" = "#A20056",
+      "Uruguay"   = "#E377C2",
+      "Costa Rica"= "#FFB547",
+      # Resto de países en gris
+      setNames(rep("grey80", length(unique(sesion5$pais)) - 6),
+               setdiff(unique(sesion5$pais),
+                       c("Chile","Honduras","Venezuela","Uruguay","Costa Rica", "Nicaragua"))) 
+    )
+  ) + # Aqui acaba el argumento de scale_color_manual y seguimos feli
+  labs(x = "Año", y = "Ìndice de democracia electoral", color = "País") +
+  theme_minimal()
+
+# Aunque también podrían intentar hacer la capa con etiquetas como vimos el sábado
+
+sesion5 %>%
+  group_by(pais) %>%
+  mutate(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>%
+  ungroup() %>%
+  mutate(grupo = case_when(
+    rank(-indice_promedio) <= 3 ~ "Top 3",
+    rank(indice_promedio) <= 3  ~ "Bottom 3",
+    TRUE                        ~ "Resto"
+  )) %>%
+  ggplot(aes(x = año, y = democracia_electoral, color = pais)) +
+  geom_line() +
+  # Eso se haría aquí:
+  geom_text( # abrimos la capa
+    data = . %>% # Le decimos que tome los datos que transformamos, pero que vamos a seguir transformando tantito
+      group_by(pais) %>%  
+      slice_max(año, n = 1, with_ties = FALSE) %>% # porque nos vamos a quedar con elúltimo año, como el jueves 
+      ungroup(),
+    aes(x = año, y = democracia_electoral, label = pais), # Y mapeamos
+    hjust = -0.1,
+    vjust = 0.5,
+    size = 3,
+    color = "black"
+  ) +
+  # Repetimos la asignación de colores (más bien habíamos copiado el otro código para agregar la capa de texto)
+  scale_color_manual( 
+    values = setNames(
+      c(
+        rep("#EE4C97", 3), 
+        rep("#FF9900", 3),
+        rep("grey80", length(unique(sesion5$pais)) - 6)
+      ), 
+      c(
+        sesion5 %>% group_by(pais) %>% 
+          summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% arrange(-indice_promedio) %>% 
+          slice_head(n=3) %>% 
+          pull(pais), 
+        sesion5 %>% group_by(pais) %>% 
+          summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% arrange(indice_promedio) %>% 
+          slice_head(n=3) %>% 
+          pull(pais), 
+        setdiff(unique(sesion5$pais),
+                c(
+                  sesion5 %>% group_by(pais) %>% 
+                    summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% 
+                    arrange(-indice_promedio) %>% 
+                    slice_head(n=3) %>% 
+                    pull(pais),
+                  sesion5 %>% group_by(pais) %>% 
+                    summarise(indice_promedio = mean(democracia_electoral, na.rm = TRUE)) %>% 
+                    arrange(indice_promedio) %>% 
+                    slice_head(n=3) %>% 
+                    pull(pais)
+                ))))) + 
+  expand_limits(x = range(sesion5$año)[2] + 1) + # Aquí sí necesitamos expandir
+  scale_x_continuous(breaks = seq(2001, 2025, 2),
+                     name = "Año") +
+  scale_y_continuous(labels = seq(0, 1, 0.05),
+                    breaks = seq(0, 1, 0.05),
+                    name = "Índice de democracia electoral"
+                       ) +
+  theme_bw() +
+  theme(legend.position = "none")
+
+# Para desatorar esos paìses que se ven amontonados, les invito a explorar los paquetes ggrepel y gghighlight que mejoran la visualizaciòn cuando tenemos datos así de pegaditos y, de hecho, podrían facilitar ese resaltado. Poquito a poquito vamos dejando semillitas para mejorar el plot de acuerdo con lo que *ustedes* quieran comunicar y mejorar.
+
+# Vamos a la segunda mitad de esta segunda mitad.
+
+
+## Datos cuantitativos----
+
+# Vamos a probar cómo se ven las paletas para variables continuas
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) # Esta es usando el default de ggplot
+
+# Podemos ajustar la paleta indicando el color que queremos en los extremos:
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_gradient(low = "#FCE4EC",  # El color que queremos en el valor más bajo
+                       high = "#880E4F")  # El color que queremos en el valor más alto
+
+# O con tres colores que vayan "difuminándose":
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_gradientn(colours = c("#D7CCC8", "#37474F", "#7E0021"))
+
+# O puede ser que usando ColorBrewer:
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_distiller(palette = "BuPu", direction = 1) # estábamos usando "_brewer" en el ejemplo de democracia electoral por países. Ese reconoce las paletas/variables cualitativas. Usando "_distiller" ya le indicamos que se trata de una variable cuantitativa. Y la dirección es para que colores más oscuros indiquen mayor presencia de movilización. 
+
+# Y aprovechando que nuestra variable para el canal de color sí tiene como eje el 0 en el que se indica la media global, podríamos usar una de las escalas divergentes de colorbrewer
+
+sesion5 %>% 
+ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia), size = 3) +
+  scale_color_distiller(palette = "PRGn", type = "div") + # Le decimos que se trata de una escala divergente
+  theme_minimal()
+
+# Y viridis cómo funciona?
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_viridis_c() # La _c le indica que es continua y por default manda la paleta viridis, pero hay otras:
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_viridis_c(option = "magma") 
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_viridis_c(option = "turbo") 
+
+sesion5 %>% 
+  ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_viridis_c(option = "inferno")
+
+
+sesion5 %>% 
+ggplot() +
+  geom_point(aes(x = democracia_electoral, y = integridad_fisica, color = movilizacion_prodemocracia)) +
+  scale_color_viridis_c(option = "plasma") 
+
+# Y para cerrar el asunto de las escalas de color:
+
+# Otro ejemplo que habíamos visto, ¿qué está diciendo este plot? y ¿por qué nos ayuda un canal de color? 
+
+sesion5 %>% 
+  ggplot() +
+  geom_jitter(aes(x = reorder(pais, respeto_en_retorica_partidista, FUN = median), y = respeto_en_retorica_partidista, color = cohesion_social), alpha = 0.8) +
+scale_color_viridis_c(option = "viridis", direction = 1) +
+  scale_y_continuous(breaks = seq(-3,2,0.5),
+                     name = "Grado de respeto en retórica partidista") +
+  labs(x = "País",
+       color = "Grado de cohesión social") +
+  coord_flip() +
+  theme_minimal() +
+  theme(legend.position = "bottom") 
+  
+
+# Ojito a la capa que informa:
+
+sesion5 %>% 
+  ggplot() +
+  geom_jitter(aes(x = reorder(pais, respeto_en_retorica_partidista, FUN = median), y = respeto_en_retorica_partidista, color = cohesion_social), alpha = 0.7) +
+   geom_boxplot(aes(x = reorder(pais, respeto_en_retorica_partidista, FUN = median), y = respeto_en_retorica_partidista),
+          fill = NA, color = "#90A4AE") +
+  scale_color_viridis_c(option = "viridis", direction = 1) +
+  scale_y_continuous(breaks = seq(-3,2,0.5),
+                     name = "Grado de respeto en retórica partidista") +
+  labs(x = "País",
+       color = "Grado de cohesión social") +
+  coord_flip() +
+  theme_minimal() +
+  theme(legend.position = "bottom") 
+
+# Por último, porque me quedé con el pendiente de no haber visto suficiente las escalas para categorías
+
+sesion5 %>% 
+  mutate(año = as.factor(año)) %>% 
+  filter(año %in% c("2010", "2015", "2020", "2024")) %>% 
+  ggplot() +
+  geom_col(aes(x = reorder(pais, respeto_en_retorica_partidista), y = respeto_en_retorica_partidista, fill = as.factor(año)), position = "dodge") +
+  scale_fill_viridis_d(option = "rocket") # Usando viridis para colorear el año como una categoría
+
+ # Y como bonus, porque ni modo que no hablemos de la paleta de Wes Anderson:
+# Habiendo descargado el paquete (que ya les puse en p_load), se usa al interior de escalas manuales y :
+
+sesion5 %>% 
+  mutate(año = as.factor(año)) %>% 
+  filter(año %in% c("2010", "2015", "2020", "2024")) %>% 
+  ggplot() +
+  geom_col(aes(x = reorder(pais, respeto_en_retorica_partidista), y = respeto_en_retorica_partidista, fill = as.factor(año)), position = "dodge") +
+  scale_fill_manual(values = wes_palette("GrandBudapest1", n = 4),
+                    name = "Año") + # Con la paleta del Gran Hotel Budapest
+ scale_y_reverse(name = "Nivel de odio respecto a la media global",
+                 breaks = c(-3, 2.8),  
+                 labels = c("Más odio", # Puedo ajustar para que tenga sentido el sentido en reversa
+                            "Menos odio")) +
+ labs(title = "Grado de discurso de odio por parte de partidos políticos",
+      subtitle = "Cambios cada 5 años (respecto a la media global)",
+      x = "País") +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        axis.text.x = element_text(angle = 40, hjust = 1),
+        axis.title.y = element_blank())
+
+# BONUS----
+# ¿Cómo guardamos esta cosa preciosa que acabamos de hacer?
+
+guardar <- sesion5 %>% # Hacemos un objeto con el plot
+  mutate(año = as.factor(año)) %>% 
+  filter(año %in% c("2010", "2015", "2020", "2024")) %>% 
+  ggplot() +
+  geom_col(aes(x = reorder(pais, respeto_en_retorica_partidista), y = respeto_en_retorica_partidista, fill = as.factor(año)), position = "dodge") +
+  scale_fill_manual(values = wes_palette("GrandBudapest1", n = 4),
+                    name = "Año") + # Con la paleta del Gran Hotel Budapest
+  scale_y_reverse(name = "Nivel de odio respecto a la media global",
+                  breaks = c(-3, 2.8),  
+                  labels = c("Más odio", # Puedo ajustar para que tenga sentido el sentido en reversa
+                             "Menos odio")) +
+  labs(title = "Grado de discurso de odio por parte de partidos políticos",
+       subtitle = "Cambios cada 5 años (respecto a la media global)",
+       x = "País") +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        axis.text.x = element_text(angle = 40, hjust = 1),
+        axis.title.y = element_blank())
+
+# Y usamos la función de ggsave:
+ggsave("ejemplo_para_guardar.png", # Cómo se va a guardar
+       plot = guardar, # como se llama el objeto que guardaremos
+       width = 10, # Ancho en pulgadas
+       height = 8, # Alto en pulgadas
+       dpi = 300) # Resolución

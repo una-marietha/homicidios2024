@@ -1,0 +1,27 @@
+{
+    "id": "29974C88",
+    "path": "~/Documents/homicidios_2024/02_script/limpieza_analisis.R",
+    "project_path": "02_script/limpieza_analisis.R",
+    "type": "r_source",
+    "hash": "0",
+    "contents": "",
+    "dirty": false,
+    "created": 1765724190035.0,
+    "source_on_save": false,
+    "relative_order": 1,
+    "properties": {
+        "source_window_id": "",
+        "Source": "Source",
+        "cursorPosition": "153,0",
+        "scrollLine": "141",
+        "docOutlineVisible": "0"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1765767190,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1765767190109,
+    "read_only": false,
+    "read_only_alternatives": []
+}
